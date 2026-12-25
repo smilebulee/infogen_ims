@@ -1566,6 +1566,7 @@ class duplApvlReqCnt(Resource): # Mariadb 연결 진행
         logging.debug(data["holiTerm2"])
         logging.debug(data["jobStrtTm"])
         logging.debug(data["jobEndTm"])
+        logging.debug(data["gubun"])
         logging.debug('================== duplApvlReqCnt App End ==================')
 
         #requirements pymysql import 후 커넥트 사용
@@ -1583,12 +1584,27 @@ class duplApvlReqCnt(Resource): # Mariadb 연결 진행
                       "            WHEN PTO_KD_CD = '05' THEN '건강검진'  " \
                       "            ELSE '' " \
                       "       END APVL_DIVS   " \
-                      "  FROM TB_NEW_APVL_REQ_MGMT_M " \
-                      " WHERE APVL_REQ_DIVS <> '99'" \
-                      "   AND EMP_EMAL_ADDR = '" + data["email"] + "' " \
-                      "   AND WRK_DT = '"+ data["wrkDt"] +"' " \
-                      "   AND ('" + data["jobStrtTm"] + "' BETWEEN JOB_STRT_TM AND JOB_END_TM" \
-                      "    OR  '" + data["jobEndTm"] + "' BETWEEN JOB_STRT_TM AND JOB_END_TM) "
+                      "     , ( " \
+                      "        SELECT CASE WHEN COALESCE(SUM(TIME_TO_SEC(WRK_TME)), 0) + TIME_TO_SEC(TIMEDIFF(STR_TO_DATE('" + data["jobEndTm"] + "', '%H:%i'), STR_TO_DATE('" + data["jobStrtTm"] + "', '%H:%i'))) > 52*60*60 " \
+                      "                    THEN 'F' " \
+                      "                    ELSE 'T' " \
+                      "                END AS OVER_52H " \
+                      "          FROM TB_NEW_APVL_REQ_MGMT_M " \
+                      "         WHERE EMP_EMAL_ADDR = '" + data["email"] + "' " \
+                      "           AND APVL_REQ_DIVS <> '99' " \
+                      "           AND APVL_REQ_DIVS = '01' " \
+                      "           AND WRK_DT LIKE CONCAT(LEFT('"+ data["wrkDt"] +")', 7), '%') "
+
+                if data["gubun"] == "M":
+                      sql += " AND WRK_DT <> '"+ data["wrkDt"] +"'"
+
+                sql += "       ) AS OVER_52H " \
+                "  FROM TB_NEW_APVL_REQ_MGMT_M " \
+                " WHERE APVL_REQ_DIVS <> '99'" \
+                "   AND EMP_EMAL_ADDR = '" + data["email"] + "' " \
+                "   AND WRK_DT = '"+ data["wrkDt"] +"' " \
+                "   AND ('" + data["jobStrtTm"] + "' BETWEEN JOB_STRT_TM AND JOB_END_TM" \
+                "    OR  '" + data["jobEndTm"] + "' BETWEEN JOB_STRT_TM AND JOB_END_TM) "
 
                 logging.debug("duplApvlReqCnt SQL문" + sql)
                 cursor.execute(sql)
